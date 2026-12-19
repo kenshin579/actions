@@ -101,17 +101,21 @@ jobs:
 
 ### Docker Publish (`docker-publish.yml`)
 
-Tag push 시 Docker 이미지를 빌드하고 레지스트리에 push합니다.
+Docker 이미지를 빌드하고 레지스트리에 push합니다.
 
 **특징:**
-- Multi-platform 빌드 지원 (amd64, arm64)
-- Semantic versioning 태그 자동 생성
-- GHA 캐시 활용
+- Multi-platform 빌드 지원 (amd64, arm64). 러너와 같은 아키텍처만 빌드하면 에뮬레이션을 쓰지 않음
+- 정식 버전은 `X.Y.Z`, `X.Y`, `latest` 태그를 붙이고, 프리릴리스(`X.Y.Z-rc.N`)는 그 태그 하나만 붙임
+- 이미지별 GHA 캐시
 
 **입력:**
 - `image_name`: Docker 이미지 이름 (필수)
+- `version`: 버전 (`v1.2.3`, `1.2.3`, `1.2.3-rc.1`). 비우면 `latest`만 push
 - `platforms`: 빌드 플랫폼 (기본값: `linux/amd64,linux/arm64`)
 - `registry`: Docker 레지스트리 (기본값: `docker.io`)
+- `runner`: 빌드할 러너 라벨 (기본값: `ubuntu-latest`). arm64만 빌드하면 `ubuntu-24.04-arm`이 빠름. self-hosted 러너는 호출하는 repo에 등록된 것을 씀
+- `context`: 빌드할 폴더 (기본값: `.`)
+- `build_args`: 빌드 인자, 한 줄에 `KEY=VALUE` 하나
 
 **필요한 Secrets:**
 - `DOCKER_USERNAME`: Docker 레지스트리 사용자명
@@ -121,15 +125,23 @@ Tag push 시 Docker 이미지를 빌드하고 레지스트리에 push합니다.
 ```yaml
 name: Docker Build & Push
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
 
 jobs:
-  docker:
+  backend:
     uses: kenshin579/actions/.github/workflows/docker-publish.yml@main
     with:
-      image_name: my-app
+      image_name: my-app-be
+      version: ${{ inputs.version }}
+      context: ./backend
       platforms: linux/arm64
+      runner: ubuntu-24.04-arm
+      build_args: |
+        VERSION=${{ inputs.version }}
+        COMMIT=${{ github.sha }}
     secrets:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
