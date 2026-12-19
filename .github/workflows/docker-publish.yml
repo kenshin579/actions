@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       version:
-        description: 'Version tag to apply (e.g., v0.8.0)'
+        description: 'Version tag to apply (e.g., v0.8.0, 0.8.0-rc.1)'
         type: string
         required: false
         default: ''
@@ -22,6 +22,21 @@ on:
         type: string
         required: false
         default: 'docker.io'
+      runner:
+        description: 'Runner label to build on (e.g., ubuntu-24.04-arm for native arm64)'
+        type: string
+        required: false
+        default: 'ubuntu-latest'
+      context:
+        description: 'Build context directory'
+        type: string
+        required: false
+        default: '.'
+      build_args:
+        description: 'Build args, one KEY=VALUE per line'
+        type: string
+        required: false
+        default: ''
     secrets:
       DOCKER_USERNAME:
         required: true
@@ -30,44 +45,71 @@ on:
 
 jobs:
   build-and-push:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
+    # 빌드가 멈췄을 때 private repo 의 무료 사용량을 계속 쓰지 않게 한다 (기본값은 6시간)
+    timeout-minutes: 60
     permissions:
       contents: read
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      # 형식이 틀리면 metadata-action 은 경고만 하고 넘어가서 latest 만 덮어쓴다
+      - name: Validate version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version 형식은 X.Y.Z 또는 X.Y.Z-rc.N 이어야 합니다 (입력: $VERSION)"
+            exit 1
+          fi
 
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # 정식 버전은 X.Y.Z, X.Y, latest 세 개를 붙인다.
+      # 프리릴리스(X.Y.Z-rc.N)는 그 태그 하나만 붙이고 X.Y 와 latest 는 건드리지 않는다.
       - name: Extract metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ inputs.registry }}/${{ secrets.DOCKER_USERNAME }}/${{ inputs.image_name }}
+          flavor: |
+            latest=false
           tags: |
             type=semver,pattern={{version}},value=${{ inputs.version }},enable=${{ inputs.version != '' }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }},enable=${{ inputs.version != '' }}
-            type=raw,value=latest
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }},enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
+            type=raw,value=latest,enable=${{ !contains(inputs.version, '-') }}
 
+      # 러너와 같은 아키텍처만 빌드할 때는 에뮬레이션이 필요 없다
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        if: >-
+          !(inputs.platforms == 'linux/arm64' && runner.arch == 'ARM64') &&
+          !(inputs.platforms == 'linux/amd64' && runner.arch == 'X64')
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Login to Docker Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ inputs.registry }}
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
+        env:
+          # 빌드 기록 파일을 artifact 로 올리지 않는다 (private repo 는 500MB 까지만 무료)
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
         with:
-          context: .
+          context: ${{ inputs.context }}
           platforms: ${{ inputs.platforms }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: ${{ inputs.build_args }}
+          # 이미지마다 캐시를 나눈다. 나누지 않으면 한 repo 의 be 와 fe 가 서로 덮어쓴다
+          cache-from: type=gha,scope=${{ inputs.image_name }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.image_name }}
