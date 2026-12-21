@@ -8,23 +8,6 @@ GitHub Actions 및 자동화 스크립트 모음 저장소입니다.
 
 ## 워크플로우
 
-### Auto Merge PR (`auto-merge-pr.yml`)
-
-`MergeReady` 라벨이 있는 PR을 자동으로 머지합니다.
-
-**특징:**
-- 주간 머지 제한 (대기 PR 수에 따라 1~4개)
-- 가장 오래된 PR부터 순차 처리
-- Squash 머지 방식
-
-**사용법:**
-```yaml
-jobs:
-  auto-merge:
-    uses: kenshin579/actions/.github/workflows/auto-merge-pr.yml@main
-    secrets: inherit
-```
-
 ### Label Merge Conflict (`label-merge-conflict.yml`)
 
 PR에 충돌이 발생하면 자동으로 라벨을 추가합니다.
