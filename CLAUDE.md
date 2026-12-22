@@ -13,7 +13,6 @@ GitHub Actions 및 자동화 스크립트 모음 저장소. 재사용 가능한 
 재사용 가능한 워크플로우 (`workflow_call` 트리거):
 
 **PR 자동화**:
-- **auto-merge-pr.yml**: `MergeReady` 라벨이 있는 PR 자동 머지 (주간 제한 적용)
 - **label-merge-conflict.yml**: PR 충돌 감지 시 자동 라벨링
 - **code-review.yml**: Qodo PR Agent를 활용한 자동 코드 리뷰 (DeepSeek 모델 사용)
 
