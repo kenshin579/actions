@@ -8,6 +8,122 @@ GitHub Actions 및 자동화 스크립트 모음 저장소입니다.
 
 ## 워크플로우
 
+### PR Test (`pr-test.yml`)
+
+PR 에서 단위 테스트와 타입 검사를 돌리고 결과를 PR 코멘트 하나로 남깁니다.
+
+**특징:**
+- 바뀐 쪽(백엔드·프런트)만 돌린다. 문서(`*.md`)만 바뀐 것은 돌리지 않고, `.github/workflows/` 가 바뀌면 모두 돌린다
+- 하나라도 실패하면 job 이 실패한다(빨간 check)
+- 코멘트는 PR 마다 하나이고 push 마다 같은 코멘트를 고친다. 단계별 결과, 실패한 테스트 이름(최대 20개), 실패한 단계의 출력 끝부분, Go 커버리지, 커밋, 실행 링크
+- 같은 PR 에 새 push 가 오면 이전 실행을 취소한다
+- 통합 테스트(Go 의 `integration` 빌드 태그)와 lint 는 돌리지 않는다
+
+**돌리는 것:**
+
+| 입력 | 명령 |
+|---|---|
+| `backend: go` | `go vet ./...`, `go test ./...` (Go 버전은 `go.mod`) |
+| `backend: python` | `uv sync --all-extras`, `uv run pytest -q` (Python 버전은 `requires-python`) |
+| `frontend: npm` | `npm ci`, `npm test`(스크립트가 있을 때), `npm run check`(없으면 `npx tsc --noEmit`) |
+| `frontend: pnpm` | `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm run check`(없으면 `pnpm exec tsc --noEmit`) |
+
+저장소마다 다른 프런트 명령은 그 저장소 `package.json` 의 `test`·`check` 스크립트에 둡니다.
+
+**입력:**
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `backend` | `none` | `go` · `python` · `none` |
+| `backend_dir` | `backend` | `go.mod`·`pyproject.toml` 이 있는 폴더. 저장소 루트면 `.` |
+| `frontend` | `none` | `npm` · `pnpm` · `none` |
+| `frontend_dir` | `frontend` | `package.json` 이 있는 폴더 |
+| `node_version` | `22` | Node.js 버전 |
+| `pnpm_version` | `10` | `package.json` 에 `packageManager` 가 있으면 그것을 따른다 |
+| `always_run` | `false` | 바뀐 파일과 상관없이 모두 돌린다 |
+| `comment_key` | `pr-test` | 같은 PR 에서 여러 번 부를 때 코멘트를 나누는 이름 |
+| `actions_ref` | `main` | 검사 스크립트와 코멘트 부품을 받을 이 저장소의 ref. 브랜치를 시험할 때만 바꾼다 |
+
+**사용법** (`.github/workflows/pr-test.yml`):
+```yaml
+name: PR Test
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/pr-test.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  test:
+    uses: kenshin579/actions/.github/workflows/pr-test.yml@main
+    with:
+      backend: go
+      frontend: npm
+```
+
+`permissions` 의 `pull-requests: write` 가 없으면 코멘트를 달지 못합니다(검사는 그대로 돈다). 이전 실행 취소는 공용 워크플로가 하므로 부르는 쪽에 `concurrency` 를 두지 않아도 됩니다. 이 저장소의 브랜치를 시험할 때는 `@<브랜치>` 와 `actions_ref: <브랜치>` 를 함께 바꿉니다.
+
+### Helm Lint (`helm-lint.yml`)
+
+PR 에서 차트 폴더 아래 모든 차트를 helm lint 하고 결과를 PR 코멘트 하나로 남깁니다.
+
+**특징:**
+- `charts_dir` 아래 `Chart.yaml` 이 있는 폴더를 모두 찾는다(하위 폴더 안의 차트 포함, 차트 안의 `charts/` 는 의존 차트라 제외)
+- `values_overlay` 파일이 차트 폴더에 있으면 `values.yaml` 위에 `-f` 로 더한다
+- 의존 차트(`dependencies`)가 있는 차트는 그 차트가 PR 에서 바뀌었을 때만 `helm dependency update` 로 받는다. 안 바뀌었으면 받지 않고 lint 한다(의존 차트가 없다는 WARNING 만 난다)
+- ERROR 가 있는 차트가 하나라도 있으면 job 이 실패한다. WARNING 은 코멘트에 접어서 적고 실패로 세지 않는다
+
+**입력:**
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `charts_dir` | `charts` | 차트들이 있는 폴더 |
+| `values_overlay` | (없음) | 차트마다 더할 values 파일 이름 |
+| `exclude` | `_deprecated` | 건너뛸 폴더 이름 (쉼표로 나눈다) |
+| `helm_version` | `v4.3.3` | helm 버전 |
+| `comment_key` | `helm-lint` | 코멘트를 나누는 이름 |
+| `actions_ref` | `main` | 검사 스크립트와 코멘트 부품을 받을 ref |
+
+**사용법** (`.github/workflows/helm-lint.yml`):
+```yaml
+name: Helm Lint
+
+on:
+  pull_request:
+    paths:
+      - 'charts/**'
+      - '.github/workflows/helm-lint.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  lint:
+    uses: kenshin579/actions/.github/workflows/helm-lint.yml@main
+    with:
+      values_overlay: values-prod.yaml
+```
+
+### PR Comment (`.github/actions/pr-comment`)
+
+숨은 표시(`<!-- 이름 -->`)로 찾은 PR 코멘트 하나를 고쳐 쓰고, 없으면 새로 다는 composite action 입니다. 위 두 워크플로가 씁니다. 봇이 단 코멘트만 고치고, fork PR 처럼 권한이 없으면 경고만 내고 실패하지 않습니다.
+
+```yaml
+- uses: kenshin579/actions/.github/actions/pr-comment@main
+  with:
+    marker: '<!-- my-check -->'
+    body-file: ${{ runner.temp }}/comment.md
+```
+
+검사 스크립트는 `scripts/pr-checks/` 에 있고(표준 라이브러리만 쓰는 Python), `self-test.yml` 이 `tests/fixtures/` 의 예제로 세 가지를 PR 마다 돌려 봅니다.
+
 ### Label Merge Conflict (`label-merge-conflict.yml`)
 
 PR에 충돌이 발생하면 자동으로 라벨을 추가합니다.

@@ -1,0 +1,6 @@
+# 시험 중에 생기는 것
+node_modules/
+.venv/
+cover.out
+charts/withdep/charts/
+charts/withdep/Chart.lock

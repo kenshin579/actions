@@ -12,6 +12,13 @@ GitHub Actions 및 자동화 스크립트 모음 저장소. 재사용 가능한 
 
 재사용 가능한 워크플로우 (`workflow_call` 트리거):
 
+**PR 검사** (결과를 PR 코멘트 하나로 남기고 실패하면 빨간 check):
+- **pr-test.yml**: 바뀐 쪽만 단위 테스트·타입 검사 (Go·Python(uv) 백엔드, npm·pnpm 프런트)
+- **helm-lint.yml**: 차트 폴더 전체 helm lint, 의존 차트는 바뀐 차트만 받음
+- 둘 다 `actions_ref` 로 이 저장소를 `.kenshin579-actions` 에 받아 `scripts/pr-checks/*.py` 와 `.github/actions/pr-comment`(composite)를 쓴다. 재사용 워크플로 안의 `./` 는 부르는 저장소를 가리키기 때문이다
+- **self-test.yml**: 이 저장소 PR 에서 `tests/fixtures/` 예제로 위 둘을 돌려 본다 (예제를 일부러 깨뜨려 실패 코멘트도 확인한다)
+- 로컬 확인: `PR_CHECKS_DIR=/tmp/prc python3 scripts/pr-checks/pr_checks.py run --id x --title x --parse gotest --cwd tests/fixtures/app/backend -- go test -json ./...`, `python3 scripts/pr-checks/helm_lint.py --charts-dir tests/fixtures/charts --overlay values-extra.yaml --marker '<!-- t -->' --out /tmp/c.md`
+
 **PR 자동화**:
 - **label-merge-conflict.yml**: PR 충돌 감지 시 자동 라벨링
 - **code-review.yml**: Qodo PR Agent를 활용한 자동 코드 리뷰 (DeepSeek 모델 사용)

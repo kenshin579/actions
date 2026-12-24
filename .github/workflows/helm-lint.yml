@@ -1,0 +1,106 @@
+name: Helm Lint
+
+# PR 에서 차트 폴더 아래 모든 차트를 helm lint 하고 결과를 PR 코멘트 하나로 남긴다.
+# ERROR 가 있는 차트가 하나라도 있으면 job 이 실패한다(빨간 check). WARNING 은 코멘트에만 적는다.
+# 의존 차트(dependencies)가 있는 차트는 그 차트가 PR 에서 바뀌었을 때만 의존 차트를 받는다.
+
+on:
+  workflow_call:
+    inputs:
+      charts_dir:
+        description: '차트들이 있는 폴더. 그 아래 Chart.yaml 이 있는 폴더를 모두 찾는다(하위 폴더 포함)'
+        type: string
+        required: false
+        default: 'charts'
+      values_overlay:
+        description: '차트 폴더에 이 이름의 파일이 있으면 values.yaml 위에 -f 로 더한다 (예: values-prod.yaml)'
+        type: string
+        required: false
+        default: ''
+      exclude:
+        description: '건너뛸 폴더 이름 (쉼표로 나눈다)'
+        type: string
+        required: false
+        default: '_deprecated'
+      helm_version:
+        description: 'helm 버전'
+        type: string
+        required: false
+        default: 'v4.3.3'
+      comment_key:
+        description: '코멘트 표시 이름. 같은 PR 에서 여러 번 부를 때 서로 덮어쓰지 않게 나눈다'
+        type: string
+        required: false
+        default: 'helm-lint'
+      actions_ref:
+        description: '검사 스크립트와 코멘트 부품을 받을 이 저장소의 ref. 브랜치를 시험할 때만 바꾼다'
+        type: string
+        required: false
+        default: 'main'
+
+jobs:
+  lint:
+    name: helm lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: helm-lint-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.comment_key }}
+      cancel-in-progress: true
+    env:
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Checkout kenshin579/actions
+        uses: actions/checkout@v7
+        with:
+          repository: kenshin579/actions
+          ref: ${{ inputs.actions_ref }}
+          path: .kenshin579-actions
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: ${{ inputs.helm_version }}
+
+      # 실패해도 코멘트를 먼저 달고, 마지막 단계에서 job 을 실패시킨다
+      - name: helm lint
+        id: lint
+        continue-on-error: true
+        shell: bash
+        env:
+          CHARTS_DIR: ${{ inputs.charts_dir }}
+          OVERLAY: ${{ inputs.values_overlay }}
+          EXCLUDE: ${{ inputs.exclude }}
+          COMMENT_KEY: ${{ inputs.comment_key }}
+        run: |
+          # pull_request 이벤트의 merge 커밋은 첫 부모와 비교하면 PR 이 바꾼 파일이 나온다. 그 밖에는 모두 바뀐 것으로 본다
+          base=""
+          if [[ "$GITHUB_EVENT_NAME" == pull_request* ]] && git rev-parse -q --verify HEAD^1 >/dev/null; then
+            base=$(git rev-parse HEAD^1)
+          fi
+          python3 .kenshin579-actions/scripts/pr-checks/helm_lint.py \
+            --charts-dir "$CHARTS_DIR" --overlay "$OVERLAY" --exclude "$EXCLUDE" --base "$base" \
+            --marker "<!-- $COMMENT_KEY -->" --out "$RUNNER_TEMP/helm-lint-comment.md"
+
+      - name: PR 코멘트
+        if: ${{ !cancelled() && startsWith(github.event_name, 'pull_request') }}
+        uses: ./.kenshin579-actions/.github/actions/pr-comment
+        with:
+          marker: <!-- ${{ inputs.comment_key }} -->
+          body-file: ${{ runner.temp }}/helm-lint-comment.md
+
+      - name: 결과
+        if: ${{ !cancelled() && steps.lint.outcome == 'failure' }}
+        shell: bash
+        run: |
+          echo "::error::helm lint 에 실패한 차트가 있다. PR 코멘트나 helm lint 단계의 출력을 본다"
+          exit 1

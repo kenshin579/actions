@@ -1,0 +1,201 @@
+name: PR Test
+
+# PR 에서 단위 테스트와 타입 검사를 돌리고 결과를 PR 코멘트 하나로 남긴다.
+# 바뀐 쪽(백엔드·프런트)만 돌리고, 하나라도 실패하면 job 이 실패한다(빨간 check).
+# 통합 테스트(go 의 integration 빌드 태그)와 lint 는 돌리지 않는다.
+# 저장소마다 다른 프런트 명령은 그 저장소 package.json 의 test·check 스크립트에 둔다.
+
+on:
+  workflow_call:
+    inputs:
+      backend:
+        description: '백엔드 언어: go | python | none'
+        type: string
+        required: false
+        default: 'none'
+      backend_dir:
+        description: '백엔드 폴더 (go.mod 또는 pyproject.toml 이 있는 곳). 저장소 루트면 .'
+        type: string
+        required: false
+        default: 'backend'
+      frontend:
+        description: '프런트 패키지 매니저: npm | pnpm | none'
+        type: string
+        required: false
+        default: 'none'
+      frontend_dir:
+        description: '프런트 폴더 (package.json 이 있는 곳)'
+        type: string
+        required: false
+        default: 'frontend'
+      node_version:
+        description: 'Node.js 버전'
+        type: string
+        required: false
+        default: '22'
+      pnpm_version:
+        description: 'pnpm 버전 (package.json 에 packageManager 가 있으면 그것을 따른다)'
+        type: string
+        required: false
+        default: '10'
+      always_run:
+        description: '바뀐 파일과 상관없이 모두 돌린다'
+        type: boolean
+        required: false
+        default: false
+      comment_key:
+        description: '코멘트 표시 이름. 같은 PR 에서 여러 번 부를 때 서로 덮어쓰지 않게 나눈다'
+        type: string
+        required: false
+        default: 'pr-test'
+      actions_ref:
+        description: '검사 스크립트와 코멘트 부품을 받을 이 저장소의 ref. 브랜치를 시험할 때만 바꾼다'
+        type: string
+        required: false
+        default: 'main'
+
+jobs:
+  test:
+    name: PR 테스트
+    runs-on: ubuntu-latest
+    # 테스트가 멈췄을 때 private repo 의 무료 사용량을 계속 쓰지 않게 한다 (기본값은 6시간)
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    # 같은 PR 에 새 push 가 오면 이전 실행을 취소한다
+    concurrency:
+      group: pr-test-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.comment_key }}
+      cancel-in-progress: true
+    env:
+      BACKEND: ${{ inputs.backend }}
+      BACKEND_DIR: ${{ inputs.backend_dir }}
+      FRONTEND: ${{ inputs.frontend }}
+      FRONTEND_DIR: ${{ inputs.frontend_dir }}
+      PNPM_VERSION: ${{ inputs.pnpm_version }}
+      ALWAYS_RUN: ${{ inputs.always_run }}
+      COMMENT_KEY: ${{ inputs.comment_key }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      CHECKS: .kenshin579-actions/scripts/pr-checks/pr_checks.py
+
+    steps:
+      # pull_request 이벤트는 merge 커밋을 받는다. 첫 부모와 비교하면 PR 이 바꾼 파일이 나온다
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # 재사용 워크플로 안에서 ./ 는 부르는 저장소를 가리킨다. 스크립트와 부품은 이 저장소에서 따로 받는다
+      - name: Checkout kenshin579/actions
+        uses: actions/checkout@v7
+        with:
+          repository: kenshin579/actions
+          ref: ${{ inputs.actions_ref }}
+          path: .kenshin579-actions
+          persist-credentials: false
+
+      - name: 바뀐 쪽 고르기
+        id: plan
+        shell: bash
+        run: python3 "$CHECKS" plan
+
+      # ---- Go ----------------------------------------------------------------
+      - name: Set up Go
+        if: ${{ !cancelled() && steps.plan.outputs.backend == 'true' && inputs.backend == 'go' }}
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.backend_dir }}/go.mod
+          cache-dependency-path: ${{ inputs.backend_dir }}/go.sum
+
+      - name: Go vet · test
+        if: ${{ !cancelled() && steps.plan.outputs.backend == 'true' && inputs.backend == 'go' }}
+        shell: bash
+        run: |
+          python3 "$CHECKS" run --id go-vet --title "Go vet" --parse vet --cwd "$BACKEND_DIR" -- go vet ./...
+          python3 "$CHECKS" run --id go-test --title "Go test" --parse gotest --cover "$RUNNER_TEMP/cover.out" \
+            --cwd "$BACKEND_DIR" -- go test -json -coverprofile="$RUNNER_TEMP/cover.out" ./...
+
+      # ---- Python ------------------------------------------------------------
+      # setup-uv 는 주 버전 태그(v10)를 내지 않아서 전체 버전으로 적는다
+      - name: Set up uv
+        if: ${{ !cancelled() && steps.plan.outputs.backend == 'true' && inputs.backend == 'python' }}
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: ${{ inputs.backend_dir }}
+
+      # Python 버전은 pyproject.toml 의 requires-python 을 보고 uv 가 고른다
+      - name: Python 설치 · pytest
+        if: ${{ !cancelled() && steps.plan.outputs.backend == 'true' && inputs.backend == 'python' }}
+        shell: bash
+        run: |
+          python3 "$CHECKS" run --id py-install --title "Python 설치" --cwd "$BACKEND_DIR" -- uv sync --all-extras
+          python3 "$CHECKS" run --id py-test --title "pytest" --needs py-install --parse pytest \
+            --cwd "$BACKEND_DIR" -- uv run pytest -q
+
+      # ---- 프런트 ------------------------------------------------------------
+      - name: Set up pnpm
+        if: ${{ !cancelled() && steps.plan.outputs.frontend == 'true' && inputs.frontend == 'pnpm' }}
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.plan.outputs.pnpm_version }}
+          package_json_file: ${{ inputs.frontend_dir }}/package.json
+
+      - name: Set up Node.js
+        if: ${{ !cancelled() && steps.plan.outputs.frontend == 'true' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ inputs.frontend }}
+          cache-dependency-path: ${{ inputs.frontend_dir }}/${{ inputs.frontend == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
+
+      - name: 프런트 test · 타입 검사
+        if: ${{ !cancelled() && steps.plan.outputs.frontend == 'true' }}
+        shell: bash
+        run: |
+          if [ "$FRONTEND" = pnpm ]; then
+            install=(pnpm install --frozen-lockfile); run=(pnpm run); exec=(pnpm exec)
+          else
+            install=(npm ci); run=(npm run); exec=(npx --no-install)
+          fi
+          has() {
+            node -e 'const p = require(require("path").resolve(process.argv[1])); process.exit(p.scripts && p.scripts[process.argv[2]] ? 0 : 1)' \
+              "$FRONTEND_DIR/package.json" "$1"
+          }
+          python3 "$CHECKS" run --id fe-install --title "프런트 설치" --cwd "$FRONTEND_DIR" -- "${install[@]}"
+          if has test; then
+            python3 "$CHECKS" run --id fe-test --title "프런트 test" --needs fe-install --parse vitest \
+              --cwd "$FRONTEND_DIR" -- "${run[@]}" test
+          else
+            python3 "$CHECKS" skip --id fe-test --title "프런트 test" --reason "test 스크립트 없음"
+          fi
+          # check 스크립트가 없으면 tsc 로 타입만 본다
+          if has check; then
+            python3 "$CHECKS" run --id fe-check --title "프런트 타입 검사" --needs fe-install --parse tsc \
+              --cwd "$FRONTEND_DIR" -- "${run[@]}" check
+          else
+            python3 "$CHECKS" run --id fe-check --title "프런트 타입 검사" --needs fe-install --parse tsc \
+              --cwd "$FRONTEND_DIR" -- "${exec[@]}" tsc --noEmit
+          fi
+
+      # ---- 결과 --------------------------------------------------------------
+      - name: 결과 코멘트 만들기
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          title="PR 테스트"
+          [ "$COMMENT_KEY" = pr-test ] || title="$title ($COMMENT_KEY)"
+          python3 "$CHECKS" report --title "$title" --marker "<!-- $COMMENT_KEY -->" --out "$RUNNER_TEMP/pr-test-comment.md"
+
+      # 아무것도 돌리지 않았으면 새 코멘트는 달지 않고, 이전 코멘트가 있을 때만 고친다
+      - name: PR 코멘트
+        if: ${{ !cancelled() && startsWith(github.event_name, 'pull_request') }}
+        uses: ./.kenshin579-actions/.github/actions/pr-comment
+        with:
+          marker: <!-- ${{ inputs.comment_key }} -->
+          body-file: ${{ runner.temp }}/pr-test-comment.md
+          update-only: ${{ steps.plan.outputs.any != 'true' }}
+
+      - name: 결과
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 "$CHECKS" verdict

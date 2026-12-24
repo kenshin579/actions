@@ -1,0 +1,64 @@
+name: PR Comment
+description: 숨은 표시(marker)로 찾은 PR 코멘트 하나를 고쳐 쓰고, 없으면 새로 단다
+
+inputs:
+  marker:
+    description: '코멘트 첫 줄의 숨은 표시 (예: <!-- pr-test -->). 같은 표시로 시작하는 봇 코멘트를 고친다'
+    required: true
+  body-file:
+    description: '코멘트 본문 파일. 표시로 시작하지 않으면 맨 앞에 붙인다'
+    required: true
+  update-only:
+    description: "'true' 면 고칠 코멘트가 있을 때만 고치고 새로 달지 않는다"
+    required: false
+    default: 'false'
+  github-token:
+    description: 'pull-requests: write 권한이 있는 토큰'
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: PR 코멘트 쓰기
+      uses: actions/github-script@v9
+      env:
+        MARKER: ${{ inputs.marker }}
+        BODY_FILE: ${{ inputs.body-file }}
+        UPDATE_ONLY: ${{ inputs.update-only }}
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('fs');
+          const marker = process.env.MARKER;
+          const pr = context.payload.pull_request;
+          if (!pr) {
+            core.info('PR 이벤트가 아니라서 코멘트를 달지 않는다');
+            return;
+          }
+          if (!fs.existsSync(process.env.BODY_FILE)) {
+            core.warning(`코멘트 본문 파일이 없다: ${process.env.BODY_FILE}`);
+            return;
+          }
+          let body = fs.readFileSync(process.env.BODY_FILE, 'utf8');
+          if (!body.startsWith(marker)) body = `${marker}\n${body}`;
+          const { owner, repo } = context.repo;
+          try {
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100,
+            });
+            // 사람이 쓴 코멘트는 건드리지 않는다
+            const mine = comments.find(c => c.user?.type === 'Bot' && c.body?.startsWith(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+              core.info(`코멘트를 고쳤다: ${mine.html_url}`);
+            } else if (process.env.UPDATE_ONLY === 'true') {
+              core.info('고칠 코멘트가 없어서 새로 달지 않는다');
+            } else {
+              const { data } = await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+              core.info(`코멘트를 달았다: ${data.html_url}`);
+            }
+          } catch (e) {
+            // fork PR 은 토큰이 읽기 전용이다. 코멘트를 못 달아도 검사 결과(check)는 그대로 둔다
+            core.warning(`코멘트를 남기지 못했다 (${e.status ?? ''} ${e.message}). fork PR 이거나 부르는 쪽에 pull-requests: write 가 없을 수 있다`);
+          }

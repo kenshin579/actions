@@ -1,0 +1,4 @@
+apiVersion: v2
+name: web
+description: helm-lint.yml 시험용 차트
+version: 0.1.0
