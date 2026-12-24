@@ -116,9 +116,10 @@ jobs:
             --cwd "$BACKEND_DIR" -- go test -json -coverprofile="$RUNNER_TEMP/cover.out" ./...
 
       # ---- Python ------------------------------------------------------------
+      # setup-uv 는 주 버전 태그(v10)를 내지 않아서 전체 버전으로 적는다
       - name: Set up uv
         if: ${{ !cancelled() && steps.plan.outputs.backend == 'true' && inputs.backend == 'python' }}
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           working-directory: ${{ inputs.backend_dir }}
 
