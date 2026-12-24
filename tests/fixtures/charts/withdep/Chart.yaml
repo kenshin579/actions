@@ -1,0 +1,8 @@
+apiVersion: v2
+name: withdep
+description: 의존 차트가 있는 차트. 바뀐 PR 에서만 의존 차트를 받는다
+version: 0.1.0
+dependencies:
+  - name: web
+    version: 0.1.0
+    repository: file://../web

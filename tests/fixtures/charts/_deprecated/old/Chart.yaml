@@ -1,0 +1,4 @@
+apiVersion: v2
+name: old
+description: exclude 로 빠져야 하는 차트. lint 하면 실패한다
+version: 0.1.0

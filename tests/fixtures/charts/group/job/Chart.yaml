@@ -1,0 +1,4 @@
+apiVersion: v2
+name: job
+description: 폴더 안의 차트. values_overlay 파일이 있어야 통과한다
+version: 0.1.0

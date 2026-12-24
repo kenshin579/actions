@@ -1,0 +1,47 @@
+name: Self Test
+
+# pr-test.yml·helm-lint.yml·pr-comment 를 tests/fixtures 의 예제로 돌려 본다.
+# 스크립트와 부품은 PR 의 커밋에서 받는다(actions_ref). 코멘트는 검사마다 하나씩 달린다.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pr-test.yml'
+      - '.github/workflows/helm-lint.yml'
+      - '.github/workflows/self-test.yml'
+      - '.github/actions/pr-comment/**'
+      - 'scripts/pr-checks/**'
+      - 'tests/fixtures/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  go-npm:
+    uses: ./.github/workflows/pr-test.yml
+    with:
+      backend: go
+      backend_dir: tests/fixtures/app/backend
+      frontend: npm
+      frontend_dir: tests/fixtures/app/frontend
+      always_run: true
+      comment_key: self-test-go-npm
+      actions_ref: ${{ github.event.pull_request.head.sha }}
+
+  python:
+    uses: ./.github/workflows/pr-test.yml
+    with:
+      backend: python
+      backend_dir: tests/fixtures/py
+      always_run: true
+      comment_key: self-test-python
+      actions_ref: ${{ github.event.pull_request.head.sha }}
+
+  helm:
+    uses: ./.github/workflows/helm-lint.yml
+    with:
+      charts_dir: tests/fixtures/charts
+      values_overlay: values-extra.yaml
+      comment_key: self-test-helm
+      actions_ref: ${{ github.event.pull_request.head.sha }}
