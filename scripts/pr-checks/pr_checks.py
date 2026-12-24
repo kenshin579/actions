@@ -289,6 +289,8 @@ def cmd_run(a):
             continue
         for l in text.split('\n'):
             print(l, flush=True)
+            if l.startswith('::'):
+                continue  # vitest 등이 내는 워크플로 명령(::error …)은 실행 화면 주석으로만 쓰고 코멘트에는 넣지 않는다
             tail.append(l)
             kept.append(l)
     code = p.wait()
