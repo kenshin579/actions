@@ -1,0 +1,22 @@
+name: Good
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  shared:
+    uses: kenshin579/actions/.github/workflows/helm-lint.yml@main
+    with:
+      charts_dir: charts
+  quoted:
+    uses: 'kenshin579/actions/.github/workflows/pr-test.yml@main' # 따옴표와 주석이 있어도 바꿔 읽는다
+    with:
+      backend: go
+  other-ref:
+    # main 이 아닌 ref 는 확인하지 않는다
+    uses: kenshin579/actions/.github/workflows/not-on-main.yml@v0
+  note:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo $HOME

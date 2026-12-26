@@ -1,0 +1,31 @@
+name: Self Action Lint
+
+# 이 저장소의 워크플로를 action-lint.yml 로 검사하고, 검사 스크립트를 tests/fixtures/workflows 의 예제로 시험한다.
+# 공용 워크플로는 머지하는 순간 부르는 저장소에 적용되므로, 부르는 쪽이 깨질 수 있는 변경도 알린다(compare_interface).
+
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+      - 'scripts/pr-checks/**'
+      - 'tests/test_action_lint.py'
+      - 'tests/fixtures/workflows/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  lint:
+    uses: ./.github/workflows/action-lint.yml
+    with:
+      compare_interface: true
+      actions_ref: ${{ github.event.pull_request.head.sha }}
+
+  script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/pr-checks/install_actionlint.sh 1.7.12
+      - run: python3 tests/test_action_lint.py -v

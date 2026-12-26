@@ -1,0 +1,19 @@
+name: Bad
+
+on:
+  pull_request:
+    branch: main
+
+jobs:
+  no-such-need:
+    needs: nothing
+    runs-on: ubuntu-latest
+    steps:
+      - run: unused=1
+  gone:
+    uses: kenshin579/actions/.github/workflows/gone.yml@main
+  typo:
+    uses: kenshin579/actions/.github/workflows/pr-test.yml@main
+    with:
+      backend: go
+      frontnd: npm
