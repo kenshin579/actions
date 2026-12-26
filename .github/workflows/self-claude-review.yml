@@ -1,0 +1,27 @@
+name: Self Claude Review
+
+# 이 저장소의 PR 도 claude-review.yml 로 리뷰한다. 스킬과 스크립트는 PR 의 커밋에서 받아,
+# 공용 워크플로를 고친 PR 에서 고친 그대로 돌려 본다.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    uses: ./.github/workflows/claude-review.yml
+    with:
+      actions_ref: ${{ github.event.pull_request.head.sha }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  script:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 tests/test_claude_review.py -v

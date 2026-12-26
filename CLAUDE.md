@@ -21,6 +21,12 @@ GitHub Actions 및 자동화 스크립트 모음 저장소. 재사용 가능한 
 - **self-action-lint.yml**: 이 저장소 PR 에서 action-lint 를 돌리고 `tests/test_action_lint.py` 로 스크립트를 시험한다. 틀린 예제는 `tests/fixtures/workflows/bad` 에 있다
 - 로컬 확인: `python3 tests/test_action_lint.py`(actionlint·shellcheck·yq 필요), `PR_CHECKS_DIR=/tmp/prc python3 scripts/pr-checks/pr_checks.py run --id x --title x --parse gotest --cwd tests/fixtures/app/backend -- go test -json ./...`, `python3 scripts/pr-checks/helm_lint.py --charts-dir tests/fixtures/charts --overlay values-extra.yaml --marker '<!-- t -->' --out /tmp/c.md`
 
+**PR 리뷰** (critical 만 코드 줄에 댓글, 나머지는 요약 코멘트 하나. check 는 실패시키지 않는다):
+- **claude-review.yml**: job 둘로 나뉜다. `review` 는 읽기 권한만 가지고 `anthropics/claude-code-action` 으로 리뷰 스킬을 돌려 JSON 을 내고, `comment` 가 댓글을 단다. Claude 에게 쓰기 권한을 주지 않으려고 나눴으니 합치지 않는다
+- 스킬은 `plugins/pr-review/skills/review/`(`SKILL.md`, 결과 모양 `findings.schema.json`), 리뷰할지 정하기·댓글 달기는 `scripts/claude-review/claude_review.py`
+- 몇 번 리뷰했는지는 요약 코멘트의 숨은 표시 `<!-- claude-review-state … -->` 에 둔다. critical 댓글은 `<!-- claude-review-critical -->` 로 끝난다
+- **self-claude-review.yml**: 이 저장소 PR 을 PR 커밋의 스킬·스크립트로 리뷰한다. 로컬 확인: `python3 tests/test_claude_review.py -v`
+
 **PR 자동화**:
 - **label-merge-conflict.yml**: PR 충돌 감지 시 자동 라벨링
 - **code-review.yml**: Qodo PR Agent를 활용한 자동 코드 리뷰 (DeepSeek 모델 사용)

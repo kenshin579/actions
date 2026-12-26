@@ -1,0 +1,5 @@
+{
+  "name": "pr-review",
+  "version": "0.1.0",
+  "description": "GitHub Actions 에서 PR 을 읽고 critical 문제만 골라 내는 리뷰 스킬"
+}

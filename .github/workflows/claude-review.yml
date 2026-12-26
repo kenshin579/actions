@@ -1,0 +1,138 @@
+name: Claude Review
+
+# PR 을 Claude 가 읽고 critical 문제만 골라 코드 줄에 댓글로 단다. 나머지는 요약 코멘트 하나에 접어 둔다.
+# 무엇이 critical 인지는 plugins/pr-review/skills/review/SKILL.md 에 있다.
+# PR 이 열릴 때 한 번, critical 이 나왔으면 다음 push 때 한 번 더 리뷰한다. 더 필요하면 Actions 화면에서 다시 돌린다.
+# critical 이 있어도, 리뷰를 하지 못해도 check 는 실패하지 않는다. 결과는 댓글로만 알린다.
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        description: '리뷰할 Claude 모델'
+        type: string
+        required: false
+        default: 'claude-opus-5-6'
+      runner:
+        description: '리뷰를 돌릴 러너. 거의 모든 시간이 Claude 의 응답을 기다리는 시간이라 가장 작은 러너를 쓴다'
+        type: string
+        required: false
+        default: 'ubuntu-slim'
+      actions_ref:
+        description: '리뷰 스킬과 스크립트를 받을 이 저장소의 ref. 브랜치를 시험할 때만 바꾼다'
+        type: string
+        required: false
+        default: 'main'
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: 'claude setup-token 으로 만든 토큰. 없으면 리뷰를 건너뛴다'
+        required: false
+
+jobs:
+  # Claude 가 도는 job 은 읽기 권한만 가진다. 댓글은 다음 job 이 단다
+  review:
+    name: Claude 리뷰
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    # 리뷰하는 중에 새 push 가 오면 이전 것은 버리고 새 커밋을 리뷰한다
+    concurrency:
+      group: claude-review-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      findings: ${{ steps.collect.outputs.findings }}
+      error: ${{ steps.collect.outputs.error }}
+
+    steps:
+      # 앞뒤 코드와 지난 커밋까지 보게 전체 기록을 받는다
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Checkout kenshin579/actions
+        uses: actions/checkout@v7
+        with:
+          repository: kenshin579/actions
+          ref: ${{ inputs.actions_ref }}
+          path: .kenshin579-actions
+          persist-credentials: false
+
+      # 리뷰할 저장소의 코드와 섞이지 않게 작업 폴더 밖으로 옮긴다
+      - name: 리뷰 스킬 옮기기
+        shell: bash
+        run: mv .kenshin579-actions "$RUNNER_TEMP/kenshin579-actions"
+
+      - name: 리뷰할지 정하기
+        id: plan
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: python3 "$RUNNER_TEMP/kenshin579-actions/scripts/claude-review/claude_review.py" plan
+
+      # github_token 을 넘기면 저장소에 Claude 앱을 설치하지 않아도 된다. 이 토큰은 읽기만 한다
+      - name: Claude 리뷰
+        id: claude
+        if: ${{ steps.plan.outputs.run == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 12
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: /pr-review:review base=${{ steps.plan.outputs.base }} info=.pr-info.md
+          claude_args: |
+            --model ${{ inputs.model }}
+            --plugin-dir ${{ runner.temp }}/kenshin579-actions/plugins/pr-review
+            --json-schema '${{ steps.plan.outputs.schema }}'
+            --setting-sources project
+            --strict-mcp-config
+            --permission-mode dontAsk
+            --allowedTools "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" "Bash(git blame:*)" "Bash(git grep:*)"
+            --disallowedTools Edit Write NotebookEdit WebFetch WebSearch Agent
+
+      - name: 결과 정리
+        id: collect
+        if: ${{ !cancelled() && steps.plan.outputs.run == 'true' }}
+        shell: bash
+        env:
+          FINDINGS: ${{ steps.claude.outputs.structured_output }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: python3 "$RUNNER_TEMP/kenshin579-actions/scripts/claude-review/claude_review.py" collect
+
+  comment:
+    name: 리뷰 댓글
+    needs: review
+    if: ${{ !cancelled() && needs.review.result != 'cancelled' && needs.review.outputs.run == 'true' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout kenshin579/actions
+        uses: actions/checkout@v7
+        with:
+          repository: kenshin579/actions
+          ref: ${{ inputs.actions_ref }}
+          path: .kenshin579-actions
+          persist-credentials: false
+
+      - name: critical 댓글
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FINDINGS: ${{ needs.review.outputs.findings }}
+          ERROR: ${{ needs.review.outputs.error }}
+        run: python3 .kenshin579-actions/scripts/claude-review/claude_review.py publish --out "$RUNNER_TEMP/claude-review-comment.md"
+
+      - name: 요약 코멘트
+        uses: ./.kenshin579-actions/.github/actions/pr-comment
+        with:
+          marker: <!-- claude-review -->
+          body-file: ${{ runner.temp }}/claude-review-comment.md
