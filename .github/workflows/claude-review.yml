@@ -78,7 +78,7 @@ jobs:
       # github_token 을 넘기면 저장소에 Claude 앱을 설치하지 않아도 된다. 이 토큰은 읽기만 한다
       - name: Claude 리뷰
         id: claude
-        if: ${{ steps.plan.outputs.run == 'true' }}
+        if: ${{ false }}
         continue-on-error: true
         timeout-minutes: 12
         uses: anthropics/claude-code-action@v1
@@ -101,7 +101,7 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outputs.run == 'true' }}
         shell: bash
         env:
-          FINDINGS: ${{ steps.claude.outputs.structured_output }}
+          FINDINGS: '{"summary": "시험용 결과다. 실제 리뷰가 아니다.", "critical": [{"file": "scripts/claude-review/claude_review.py", "line": 60, "title": "[시험] 바뀐 줄에 다는 댓글", "when": "시험용 결과를 넣었을 때", "what": "실제 문제가 아니다. 댓글이 제자리에 달리는지 보려고 넣었다", "evidence": "`scripts/claude-review/claude_review.py:60`", "fix": "고치지 않는다. 확인 뒤 resolve 한다"}, {"file": "README.md", "line": 400, "title": "[시험] 바뀐 파일의 안 바뀐 줄", "when": "시험용 결과를 넣었을 때", "what": "실제 문제가 아니다. 댓글이 제자리에 달리는지 보려고 넣었다", "evidence": "`README.md:400`", "fix": "고치지 않는다. 확인 뒤 resolve 한다"}, {"file": ".github/workflows/release.yml", "line": 5, "title": "[시험] PR 에 없는 파일", "when": "시험용 결과를 넣었을 때", "what": "실제 문제가 아니다. 댓글이 제자리에 달리는지 보려고 넣었다", "evidence": "`.github/workflows/release.yml:5`", "fix": "고치지 않는다. 확인 뒤 resolve 한다"}], "notes": [{"file": "README.md", "line": 3, "text": "[시험] 고치지 않아도 되는 것"}]}'
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: python3 "$RUNNER_TEMP/kenshin579-actions/scripts/claude-review/claude_review.py" collect
 
