@@ -111,9 +111,53 @@ jobs:
       values_overlay: values-prod.yaml
 ```
 
+### Action Lint (`action-lint.yml`)
+
+PR 에서 `.github/workflows` 의 파일을 [actionlint](https://github.com/rhysd/actionlint) 로 검사하고 결과를 PR 코멘트 하나로 남깁니다. 배포·이미지 빌드처럼 PR 에서 돌지 않는 워크플로의 실수를 머지 전에 잡습니다.
+
+**특징:**
+- 파일 자체: 없는 항목 이름, 없는 job·step, action 의 입력 이름, `run` 의 셸 스크립트(shellcheck)를 본다
+- 부르는 쪽: `kenshin579/actions/.github/workflows/…@main` 으로 부르는 파일이 있는지, 입력·시크릿 이름과 타입이 맞는지 본다(actionlint 만으로는 다른 저장소의 파일을 확인하지 않는다). `main` 이 아닌 ref 는 확인하지 않는다
+- 불리는 쪽(`compare_interface: true`): 공용 워크플로의 지워진 파일·입력·시크릿·출력, 바뀐 입력 타입, 새 필수 항목을 base 와 비교해 알린다. 이 저장소에서만 켠다
+- 오류가 있으면 job 이 실패한다. shellcheck 의 info·style 과 불리는 쪽 경고는 코멘트에만 적고 실패로 세지 않는다
+- `github.event.pull_request.nmber` 같은 이벤트 값의 오타와 틀린 시크릿 값은 잡지 못한다
+
+**입력:**
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `language` | `ko` | 코멘트의 언어 (`ko`, `en`). actionlint 메시지는 원문 그대로다 |
+| `compare_interface` | `false` | 공용 워크플로를 바꿔 부르는 저장소가 깨질 수 있는지 본다 |
+| `actionlint_version` | `1.7.12` | actionlint 버전 |
+| `comment_key` | `action-lint` | 코멘트를 나누는 이름 |
+| `actions_ref` | `main` | 검사 스크립트와 코멘트 부품을 받을 ref |
+
+**사용법** (`.github/workflows/action-lint.yml`):
+```yaml
+name: Action Lint
+
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+
+# 공용 워크플로도 action-lint-… 그룹으로 이전 실행을 취소한다. 같은 이름을 쓰면 서로 막으므로 다르게 둔다
+concurrency:
+  group: action-lint-caller-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  lint:
+    uses: kenshin579/actions/.github/workflows/action-lint.yml@main
+```
+
 ### PR Comment (`.github/actions/pr-comment`)
 
-숨은 표시(`<!-- 이름 -->`)로 찾은 PR 코멘트 하나를 고쳐 쓰고, 없으면 새로 다는 composite action 입니다. 위 두 워크플로가 씁니다. 봇이 단 코멘트만 고치고, fork PR 처럼 권한이 없으면 경고만 내고 실패하지 않습니다.
+숨은 표시(`<!-- 이름 -->`)로 찾은 PR 코멘트 하나를 고쳐 쓰고, 없으면 새로 다는 composite action 입니다. 위 세 워크플로가 씁니다. 봇이 단 코멘트만 고치고, fork PR 처럼 권한이 없으면 경고만 내고 실패하지 않습니다.
 
 ```yaml
 - uses: kenshin579/actions/.github/actions/pr-comment@main
@@ -122,7 +166,7 @@ jobs:
     body-file: ${{ runner.temp }}/comment.md
 ```
 
-검사 스크립트는 `scripts/pr-checks/` 에 있고(표준 라이브러리만 쓰는 Python), `self-test.yml` 이 `tests/fixtures/` 의 예제로 세 가지를 PR 마다 돌려 봅니다.
+검사 스크립트는 `scripts/pr-checks/` 에 있고(표준 라이브러리만 쓰는 Python), `self-test.yml` 이 `tests/fixtures/` 의 예제로 PR Test·Helm Lint·PR Comment 를 PR 마다 돌려 봅니다. Action Lint 는 `self-action-lint.yml` 이 이 저장소의 워크플로와 `tests/test_action_lint.py` 로 시험합니다.
 
 ### Label Merge Conflict (`label-merge-conflict.yml`)
 

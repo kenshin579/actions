@@ -1,0 +1,101 @@
+name: Action Lint
+
+# PR 에서 .github/workflows 의 파일을 actionlint 로 검사하고 결과를 PR 코멘트 하나로 남긴다.
+# kenshin579/actions 의 공용 워크플로를 부르는 곳은 파일이 있는지, 입력·시크릿 이름과 타입이 맞는지도 본다.
+# 오류가 있으면 job 이 실패한다(빨간 check). 셸 스크립트의 가벼운 지적(info·style)은 코멘트에만 적는다.
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: '코멘트의 언어 (ko, en). actionlint 메시지는 원문 그대로다'
+        type: string
+        required: false
+        default: 'ko'
+      compare_interface:
+        description: 'true 면 공용 워크플로(workflow_call)의 파일·입력·시크릿·출력을 base 와 비교해, 부르는 저장소가 깨질 수 있는 변경을 경고한다'
+        type: boolean
+        required: false
+        default: false
+      actionlint_version:
+        description: 'actionlint 버전'
+        type: string
+        required: false
+        default: '1.7.12'
+      comment_key:
+        description: '코멘트 표시 이름. 같은 PR 에서 여러 번 부를 때 서로 덮어쓰지 않게 나눈다'
+        type: string
+        required: false
+        default: 'action-lint'
+      actions_ref:
+        description: '검사 스크립트와 코멘트 부품을 받을 이 저장소의 ref. 브랜치를 시험할 때만 바꾼다'
+        type: string
+        required: false
+        default: 'main'
+
+jobs:
+  lint:
+    name: action lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: action-lint-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.comment_key }}
+      cancel-in-progress: true
+    env:
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Checkout kenshin579/actions
+        uses: actions/checkout@v7
+        with:
+          repository: kenshin579/actions
+          ref: ${{ inputs.actions_ref }}
+          path: .kenshin579-actions
+          persist-credentials: false
+
+      - name: Set up actionlint
+        shell: bash
+        env:
+          VERSION: ${{ inputs.actionlint_version }}
+        run: .kenshin579-actions/scripts/pr-checks/install_actionlint.sh "$VERSION"
+
+      # 실패해도 코멘트를 먼저 달고, 마지막 단계에서 job 을 실패시킨다
+      - name: action lint
+        id: lint
+        continue-on-error: true
+        shell: bash
+        env:
+          LANGUAGE: ${{ inputs.language }}
+          COMPARE: ${{ inputs.compare_interface }}
+          COMMENT_KEY: ${{ inputs.comment_key }}
+        run: |
+          # pull_request 이벤트의 merge 커밋은 첫 부모가 PR 의 base 다
+          base=""
+          if [[ "$COMPARE" == true && "$GITHUB_EVENT_NAME" == pull_request* ]]; then
+            base=$(git rev-parse HEAD^1)
+          fi
+          python3 .kenshin579-actions/scripts/pr-checks/action_lint.py \
+            --language "$LANGUAGE" --compare-base "$base" \
+            --marker "<!-- $COMMENT_KEY -->" --out "$RUNNER_TEMP/action-lint-comment.md"
+
+      - name: PR 코멘트
+        if: ${{ !cancelled() && startsWith(github.event_name, 'pull_request') }}
+        uses: ./.kenshin579-actions/.github/actions/pr-comment
+        with:
+          marker: <!-- ${{ inputs.comment_key }} -->
+          body-file: ${{ runner.temp }}/action-lint-comment.md
+
+      - name: 결과
+        if: ${{ !cancelled() && steps.lint.outcome == 'failure' }}
+        shell: bash
+        run: |
+          echo "::error::워크플로 파일에 오류가 있다. PR 코멘트나 action lint 단계의 출력을 본다"
+          exit 1
