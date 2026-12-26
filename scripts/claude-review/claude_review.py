@@ -293,7 +293,7 @@ def summary_body(state, sha, run_url, findings=None, posted=(), error=''):
     if findings['notes']:
         notes = '\n'.join(f'- `{x["file"]}:{x["line"]}` {one_line(x["text"])}' for x in findings['notes'])
         out.append(f'<details><summary>고치지 않아도 되는 것 {len(findings["notes"])}개</summary>\n\n{notes}\n\n</details>')
-    out.append(foot.replace('</sub>', f' · {state["reviews"]}번째 리뷰</sub>'))
+    out.append(foot.replace('</sub>', f' · 리뷰 {state["reviews"]}회째</sub>'))
     return '\n\n'.join(out) + '\n'
 
 

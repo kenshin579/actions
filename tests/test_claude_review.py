@@ -217,7 +217,7 @@ class Publish(unittest.TestCase):
         body = publish(gh, found(critical(line=11), critical(line=42)))
         self.assertEqual([l for _, l, _ in gh.posted], [42])
         self.assertIn('(https://old) `a.go:11` (이미 열린 댓글이 있다)', body)
-        self.assertIn('2번째 리뷰', body)
+        self.assertIn('리뷰 2회째', body)
         self.assertEqual(state_of(body), {'reviews': 2, 'critical': 2, 'sha': SHA})
 
     def test_failure_keeps_state(self):
