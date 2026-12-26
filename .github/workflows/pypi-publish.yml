@@ -3,7 +3,7 @@ name: Publish to PyPI
 on:
   workflow_call:
     inputs:
-      python_version:
+      python_version_renamed:
         description: 'Python version'
         type: string
         required: false
@@ -35,7 +35,7 @@ on:
 jobs:
   test:
     if: inputs.run_tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-lates
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

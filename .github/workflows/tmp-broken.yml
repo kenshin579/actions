@@ -1,0 +1,9 @@
+name: Temporary broken example
+
+on: workflow_dispatch
+
+jobs:
+  typo:
+    uses: kenshin579/actions/.github/workflows/pr-test.yml@main
+    with:
+      frontnd: npm
