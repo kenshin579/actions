@@ -72,18 +72,18 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          HAS_TOKEN: 'true'
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: python3 "$RUNNER_TEMP/kenshin579-actions/scripts/claude-review/claude_review.py" plan
 
       # github_token 을 넘기면 저장소에 Claude 앱을 설치하지 않아도 된다. 이 토큰은 읽기만 한다
       - name: Claude 리뷰
         id: claude
-        if: ${{ false }}
+        if: ${{ steps.plan.outputs.run == 'true' }}
         continue-on-error: true
         timeout-minutes: 12
         uses: anthropics/claude-code-action@v1
         with:
-          claude_code_oauth_token: not-a-token
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           prompt: /pr-review:review base=${{ steps.plan.outputs.base }} info=.pr-info.md
           claude_args: |
@@ -101,7 +101,7 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outputs.run == 'true' }}
         shell: bash
         env:
-          FINDINGS: '{"summary": "시험용 두 번째 결과다.", "critical": [{"file": "scripts/claude-review/claude_review.py", "line": 64, "title": "[시험] 열린 댓글과 가까운 곳", "when": "시험용 결과를 넣었을 때", "what": "실제 문제가 아니다. 댓글이 제자리에 달리는지 보려고 넣었다", "evidence": "`scripts/claude-review/claude_review.py:64`", "fix": "고치지 않는다. 확인 뒤 resolve 한다"}, {"file": "scripts/claude-review/claude_review.py", "line": 200, "title": "[시험] 떨어진 새 곳", "when": "시험용 결과를 넣었을 때", "what": "실제 문제가 아니다. 댓글이 제자리에 달리는지 보려고 넣었다", "evidence": "`scripts/claude-review/claude_review.py:200`", "fix": "고치지 않는다. 확인 뒤 resolve 한다"}], "notes": []}'
+          FINDINGS: ${{ steps.claude.outputs.structured_output }}
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: python3 "$RUNNER_TEMP/kenshin579-actions/scripts/claude-review/claude_review.py" collect
 
