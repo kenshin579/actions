@@ -36,17 +36,14 @@ def bot_comment(state, login=cr.BOT, kind='Bot'):
 class FakeGitHub:
     repo = 'o/r'
 
-    def __init__(self, comments=(), opened=(), reject=()):
-        self._comments, self._opened, self.reject, self.posted = list(comments), list(opened), reject, []
+    def __init__(self, comments=(), reject=()):
+        self._comments, self.reject, self.posted = list(comments), reject, []
 
     def comments(self, pr):
         return self._comments
 
     def files(self, pr):
         return [{'filename': 'a.go', 'patch': PATCH}, {'filename': 'big.go'}]
-
-    def open_criticals(self, pr):
-        return self._opened
 
     def comment_on_code(self, pr, sha, path, body, line=None):
         if ('line' if line else 'file') in self.reject:
@@ -211,14 +208,22 @@ class Publish(unittest.TestCase):
         self.assertIn('   - 고치는 방법: 날짜로 한 번만 더한다', body)
 
     def test_second_review(self):
-        """열린 댓글과 같은 곳이면 새로 달지 않고, 떨어진 곳이면 단다"""
-        gh = FakeGitHub([bot_comment({'reviews': 1, 'critical': 1, 'sha': 'b' * 40})],
-                        [{'path': 'a.go', 'line': 14, 'url': 'https://old'}])
-        body = publish(gh, found(critical(line=11), critical(line=42)))
-        self.assertEqual([l for _, l, _ in gh.posted], [42])
-        self.assertIn('(https://old) `a.go:11` (이미 열린 댓글이 있다)', body)
+        """지난 리뷰의 댓글과 가까운 곳이어도 새 문제는 빠뜨리지 않고 단다"""
+        gh = FakeGitHub([bot_comment({'reviews': 1, 'critical': 1, 'sha': 'b' * 40})])
+        body = publish(gh, found(critical(line=11), critical(line=12)))
+        self.assertEqual([l for _, l, _ in gh.posted], [11, 12])
         self.assertIn('리뷰 2회째', body)
         self.assertEqual(state_of(body), {'reviews': 2, 'critical': 2, 'sha': SHA})
+
+    def test_read_again_when_github_is_down(self):
+        for errors, ok in (([502, 0], True), ([502, 502, 502], False), ([404], False)):
+            gh, answers = cr.GitHub('t', 'o/r'), [*(cr.ApiError(e, 'x') for e in errors), [{'id': 1}]]
+            with mock.patch.object(gh, 'call', side_effect=answers) as call, mock.patch.object(cr.time, 'sleep'):
+                if ok:
+                    self.assertEqual(gh.comments(7), [{'id': 1}])
+                else:
+                    self.assertRaises(cr.ApiError, gh.comments, 7)
+                self.assertEqual(call.call_count, len(errors) + ok)
 
     def test_failure_keeps_state(self):
         old = {'reviews': 1, 'critical': 2, 'sha': 'b' * 40}

@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,7 +25,6 @@ CRITICAL_MARKER = '<!-- claude-review-critical -->'  # critical 댓글마다
 STATE = re.compile(r'<!-- claude-review-state (\{.*?\}) -->')
 BOT = 'github-actions[bot]'
 MAX_REVIEWS = 2    # 처음 한 번, critical 을 고친 뒤 한 번
-SAME_PLACE = 10    # 열린 critical 댓글과 이만큼 가까우면 새로 달지 않는다
 MAX_TEXT = 1500    # 항목 하나의 글자 수
 INFO_FILE = '.pr-info.md'
 SCHEMA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -62,10 +62,21 @@ class GitHub:
         except (urllib.error.URLError, TimeoutError) as e:
             raise ApiError(0, str(e)) from e
 
+    def get(self, path, tries=3):
+        """GitHub 가 잠깐 흔들려도 check 가 실패하지 않게 다시 부른다"""
+        while True:
+            tries -= 1
+            try:
+                return self.call('GET', path)
+            except ApiError as e:
+                if not tries or 0 < e.status < 500:
+                    raise
+                time.sleep(3)
+
     def pages(self, path):
         page = 1
         while True:
-            got = self.call('GET', f'{path}?per_page=100&page={page}')
+            got = self.get(f'{path}?per_page=100&page={page}')
             yield from got
             if len(got) < 100:
                 return
@@ -76,30 +87,6 @@ class GitHub:
 
     def files(self, pr):
         return list(self.pages(f'/repos/{self.repo}/pulls/{pr}/files'))
-
-    def open_criticals(self, pr):
-        """아직 resolve 하지 않은 critical 댓글의 [{path, line, url}]"""
-        owner, name = self.repo.split('/')
-        query = '''query($owner:String!,$name:String!,$pr:Int!,$after:String){repository(owner:$owner,name:$name){
-          pullRequest(number:$pr){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor}
-          nodes{isResolved path line originalLine comments(first:1){nodes{url body author{login}}}}}}}}'''
-        out, after = [], None
-        while True:
-            got = self.call('POST', '/graphql', {'query': query, 'variables': {
-                'owner': owner, 'name': name, 'pr': pr, 'after': after}})
-            if got.get('errors'):
-                raise ApiError(200, json.dumps(got['errors'])[:500])
-            threads = got['data']['repository']['pullRequest']['reviewThreads']
-            for t in threads['nodes']:
-                first = (t['comments']['nodes'] or [None])[0]
-                # GraphQL 은 봇 이름에서 [bot] 을 뺀다
-                if t['isResolved'] or not first or (first['author'] or {}).get('login') not in (BOT, BOT[:-5]):
-                    continue
-                if CRITICAL_MARKER in first['body']:
-                    out.append({'path': t['path'], 'line': t['line'] or t['originalLine'], 'url': first['url']})
-            if not threads['pageInfo']['hasNextPage']:
-                return out
-            after = threads['pageInfo']['endCursor']
 
     def comment_on_code(self, pr, sha, path, body, line=None):
         where = {'line': line, 'side': 'RIGHT'} if line else {'subject_type': 'file'}
@@ -252,12 +239,13 @@ def critical_body(c, line_note=''):
 {CRITICAL_MARKER}'''
 
 
-def post_critical(gh, pr, sha, c, files, opened):
-    """critical 하나를 가장 알맞은 곳에 단다. (주소, 어떻게 달았는지)"""
+def post_critical(gh, pr, sha, c, files):
+    """critical 하나를 가장 알맞은 곳에 단다. (주소, 어떻게 달았는지)
+
+    지난 리뷰의 열린 댓글과 견주지 않는다. 가까운 곳의 다른 문제를 같은 문제로 잘못 보면
+    새 문제가 묻힌다. 같은 문제가 두 번 달리는 편이 낫다 (저절로 도는 리뷰는 두 번뿐이다)
+    """
     path, line = c['file'], c['line']
-    for t in opened:
-        if t['path'] == path and abs((t['line'] or 0) - line) <= SAME_PLACE:
-            return t['url'], 'open'
     if path in files:
         places = [None]
         if line in diff_lines(files[path].get('patch')):
@@ -284,7 +272,7 @@ def summary_body(state, sha, run_url, findings=None, posted=(), error=''):
     if n:
         items = []
         for i, (c, url, how) in enumerate(posted, 1):
-            note = {'open': ' (이미 열린 댓글이 있다)', 'none': ' (이 PR 이 바꾼 파일이 아니라 여기에만 적는다)'}.get(how, '')
+            note = ' (이 PR 이 바꾼 파일이 아니라 여기에만 적는다)' if how == 'none' else ''
             items.append(f'{i}. [{one_line(c["title"])}]({url}) `{c["file"]}:{c["line"]}`{note}')
             if how == 'none':
                 items.append(f'   - 언제: {one_line(c["when"], MAX_TEXT)}\n   - 무엇이 잘못되나: {one_line(c["what"], MAX_TEXT)}\n'
@@ -307,8 +295,7 @@ def publish(gh, pr, sha, run_url, findings, error, out):
         posted = []
         if found['critical']:
             files = {f['filename']: f for f in gh.files(pr)}
-            opened = gh.open_criticals(pr)
-            posted = [(c, *post_critical(gh, pr, sha, c, files, opened)) for c in found['critical']]
+            posted = [(c, *post_critical(gh, pr, sha, c, files)) for c in found['critical']]
         state = {'reviews': state['reviews'] + 1, 'critical': len(posted), 'sha': sha}
         body = summary_body(state, sha, run_url, found, posted)
         for c, url, how in posted:
