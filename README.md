@@ -164,7 +164,8 @@ PR 을 Claude 가 읽고 critical 문제만 골라 그 코드 줄에 댓글로 �
 - critical 은 머지하면 사용자가 실제로 손해를 보는 문제다: 틀린 값, 기능 멈춤, 데이터가 사라짐, 권한·시크릿, 되돌리기 어려운 일이 뜻과 다르게 실행됨, 바깥이 흔들릴 때 크게 깨짐
 - PR 이 열릴 때 한 번 리뷰하고, critical 이 나왔으면 다음 push 때 한 번 더 한다. 그 뒤에는 Actions 화면에서 다시 돌릴 때만 한다
 - critical 이 있어도, 리뷰를 하지 못해도 check 는 실패하지 않는다. 하지 못한 이유는 PR 코멘트에 남긴다
-- 건너뛰는 PR: 글·그림·잠금 파일만 바뀐 것, draft, fork, 토큰이 없는 저장소
+- 건너뛰는 PR: 글·그림·잠금 파일만 바뀐 것, draft, fork, 토큰이 없는 저장소. 글이어도 AI 가 그대로 따르는 것(`SKILL.md`, `plugins/`·`.claude/` 아래의 `.md`)은 리뷰한다
+- 댓글은 한국어로 단다. 저장소의 `CLAUDE.md` 가 PR 글을 영어로 쓰라고 하면 영어로 단다
 - 댓글은 `github-actions[bot]` 이름으로 달린다. 저장소에 Claude 앱을 설치하지 않아도 된다
 
 **입력:**
@@ -177,6 +178,17 @@ PR 을 Claude 가 읽고 critical 문제만 골라 그 코드 줄에 댓글로 �
 
 **필요한 Secrets:**
 - `CLAUDE_CODE_OAUTH_TOKEN`: `claude setup-token` 으로 만든 토큰(1년). 쓴 만큼 그 계정의 구독 한도에서 빠진다
+
+토큰을 새로 만들면 이 워크플로를 부르는 저장소 모두에 다시 넣는다. 붙여 넣은 값은 화면에 보이지 않는다.
+```bash
+{ # 묶어 두어야 한꺼번에 붙여 넣어도 다음 줄이 토큰으로 읽히지 않는다
+read -rs TOKEN
+for r in $(gh repo list --no-archived --source -L 300 --json nameWithOwner --jq '.[].nameWithOwner'); do
+  gh api "repos/$r/contents/.github/workflows" --jq '.[].name' 2>/dev/null | grep -q 'claude-review\.yml$' || continue
+  printf %s "$TOKEN" | gh secret set CLAUDE_CODE_OAUTH_TOKEN -R "$r" && echo "$r"
+done
+}
+```
 
 **사용법** (`.github/workflows/claude-review.yml`):
 ```yaml
@@ -226,26 +238,6 @@ jobs:
   label-conflict:
     uses: kenshin579/actions/.github/workflows/label-merge-conflict.yml@main
     secrets: inherit
-```
-
-### Code Review (`code-review.yml`)
-
-Qodo PR Agent를 활용한 자동 코드 리뷰를 수행합니다.
-
-**특징:**
-- 자동 PR 설명 생성
-- 자동 코드 리뷰
-- 자동 개선 제안
-- DeepSeek 모델 사용
-
-**사용법:**
-```yaml
-jobs:
-  code-review:
-    uses: kenshin579/actions/.github/workflows/code-review.yml@main
-    secrets: inherit
-    with:
-      ignore_glob: "['**/mocks/**', 'swagdocs/**']"
 ```
 
 ### Release (`release.yml`)

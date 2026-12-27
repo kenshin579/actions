@@ -30,7 +30,6 @@ GitHub Actions 및 자동화 스크립트 모음 저장소. 재사용 가능한 
 
 **PR 자동화**:
 - **label-merge-conflict.yml**: PR 충돌 감지 시 자동 라벨링
-- **code-review.yml**: Qodo PR Agent를 활용한 자동 코드 리뷰 (DeepSeek 모델 사용)
 
 **릴리스 자동화**:
 - **release.yml**: Semantic versioning 기반 태그 생성 및 GitHub Release
