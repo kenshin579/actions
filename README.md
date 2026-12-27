@@ -157,14 +157,15 @@ jobs:
 
 ### Claude Review (`claude-review.yml`)
 
-PR 을 Claude 가 읽고 critical 문제만 골라 그 코드 줄에 댓글로 답니다. 나머지는 요약 코멘트 하나에 접어 둡니다.
+PR 을 Claude 가 읽고 critical 문제만 골라 그 코드 줄에 댓글로 답니다. 나머지는 요약 코멘트에 접어 둡니다.
 
 **특징:**
-- critical 은 머지하면 사용자가 실제로 손해를 보는 문제다: 틀린 값, 기능 멈춤, 데이터가 사라짐, 권한·시크릿, 되돌리기 어려운 일이 뜻과 다르게 실행됨, 바깥이 흔들릴 때 크게 깨짐. 자세한 뜻은 `plugins/pr-review/skills/review/SKILL.md` 에 있다
+- 리뷰하고 댓글을 다는 일은 모두 프롬프트 스킬 [`plugins/pr-review/skills/review/SKILL.md`](plugins/pr-review/skills/review/SKILL.md) 가 한다. 무엇이 critical 인지, 댓글을 어떤 모양으로 쓸지 바꾸려면 이 파일만 고친다
+- critical 은 머지하면 사용자가 실제로 손해를 보는 문제다: 틀린 값, 기능 멈춤, 데이터가 사라짐, 권한·시크릿, 되돌리기 어려운 일이 뜻과 다르게 실행됨, 바깥이 흔들릴 때 크게 깨짐
 - PR 이 열릴 때 한 번 리뷰하고, critical 이 나왔으면 다음 push 때 한 번 더 한다. 그 뒤에는 Actions 화면에서 다시 돌릴 때만 한다
-- critical 이 있어도, 리뷰를 하지 못해도 check 는 실패하지 않는다. 요약 코멘트에 적는다
-- 건너뛰는 PR: 글·그림·잠금 파일만 바뀐 것, draft, fork, 토큰이 없는 저장소. 이유는 실행 기록에 남는다
-- 리뷰하는 Claude 는 읽기 권한만 가지고 결과를 JSON 으로 낸다. 댓글은 `scripts/claude-review/claude_review.py` 가 `github-actions[bot]` 이름으로 단다. 저장소에 Claude 앱을 설치하지 않아도 된다
+- critical 이 있어도, 리뷰를 하지 못해도 check 는 실패하지 않는다. 하지 못한 이유는 PR 코멘트에 남긴다
+- 건너뛰는 PR: 글·그림·잠금 파일만 바뀐 것, draft, fork, 토큰이 없는 저장소
+- 댓글은 `github-actions[bot]` 이름으로 달린다. 저장소에 Claude 앱을 설치하지 않아도 된다
 
 **입력:**
 
@@ -172,7 +173,7 @@ PR 을 Claude 가 읽고 critical 문제만 골라 그 코드 줄에 댓글로 �
 |---|---|---|
 | `model` | `claude-opus-5-6` | 리뷰할 모델 |
 | `runner` | `ubuntu-slim` | 리뷰를 돌릴 러너 |
-| `actions_ref` | `main` | 스킬과 스크립트를 받을 이 저장소의 ref. 브랜치를 시험할 때만 바꾼다 |
+| `actions_ref` | `main` | 리뷰 스킬을 받을 이 저장소의 ref. 브랜치를 시험할 때만 바꾼다 |
 
 **필요한 Secrets:**
 - `CLAUDE_CODE_OAUTH_TOKEN`: `claude setup-token` 으로 만든 토큰(1년). 쓴 만큼 그 계정의 구독 한도에서 빠진다
@@ -196,7 +197,7 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
-리뷰만 로컬에서 돌려 보려면 저장소 폴더에서 `claude -p "/pr-review:review base=<커밋>" --plugin-dir <이 저장소>/plugins/pr-review` 를 부릅니다.
+로컬에서 돌려 보려면 저장소 폴더에서 `claude -p "/pr-review:review base=<커밋>" --plugin-dir <이 저장소>/plugins/pr-review` 를 부릅니다. `pr=<번호>` 를 주지 않으면 GitHub 에 쓰지 않고 결과만 보여 줍니다.
 
 ### PR Comment (`.github/actions/pr-comment`)
 
