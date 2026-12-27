@@ -86,7 +86,7 @@ jobs:
 
       - name: Build package
         run: |
-          rm -rf dist/ build/ *.egg-info
+          rm -rf dist/ build/ ./*.egg-info
           python -m build
           ls -lh dist/
 
@@ -100,9 +100,9 @@ jobs:
         id: get_tag
         run: |
           if [ -n "${{ inputs.tag_name }}" ]; then
-            echo "tag=${{ inputs.tag_name }}" >> $GITHUB_OUTPUT
+            echo "tag=${{ inputs.tag_name }}" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release
