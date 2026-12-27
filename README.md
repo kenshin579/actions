@@ -181,11 +181,13 @@ PR 을 Claude 가 읽고 critical 문제만 골라 그 코드 줄에 댓글로 �
 
 토큰을 새로 만들면 이 워크플로를 부르는 저장소 모두에 다시 넣는다. 붙여 넣은 값은 화면에 보이지 않는다.
 ```bash
+{ # 묶어 두어야 한꺼번에 붙여 넣어도 다음 줄이 토큰으로 읽히지 않는다
 read -rs TOKEN
 for r in $(gh repo list --no-archived --source -L 300 --json nameWithOwner --jq '.[].nameWithOwner'); do
   gh api "repos/$r/contents/.github/workflows" --jq '.[].name' 2>/dev/null | grep -q 'claude-review\.yml$' || continue
   printf %s "$TOKEN" | gh secret set CLAUDE_CODE_OAUTH_TOKEN -R "$r" && echo "$r"
 done
+}
 ```
 
 **사용법** (`.github/workflows/claude-review.yml`):
