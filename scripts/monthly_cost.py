@@ -9,16 +9,13 @@ HISTORY = Path("history.json")
 
 def fetch(url):
     """산 것 목록: [{"date": "2026-12-01", "name": "...", "price": 1200, "qty": 3}]"""
-    try:
-        with urllib.request.urlopen(url, timeout=10) as r:
-            return json.load(r)
-    except OSError:
-        return []
+    with urllib.request.urlopen(url, timeout=10) as r:
+        return json.load(r)
 
 
 def total(items):
     """쓴 돈의 합계(원)"""
-    return sum(i["price"] for i in items)
+    return sum(i["price"] * i["qty"] for i in items)
 
 
 def main():
