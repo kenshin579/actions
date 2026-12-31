@@ -37,7 +37,7 @@ critical 이 아닌 것:
 
 명령은 셸 변수나 반복문 없이 하나씩 부른다. 허용된 것은 `git diff`, `git log`, `git show`, `git blame`, `git grep`, `gh pr view`, `gh pr comment` 이고, 그 밖의 조회는 Read·Grep·Glob 을 쓴다.
 
-1. `git diff --stat <base>...HEAD` 로 범위를 본다. 자동 생성 파일, lock 파일, 문서, 픽스처는 읽지 않아도 된다. 단 AI 가 그대로 따르는 글(`SKILL.md`, 플러그인의 커맨드와 에이전트)은 코드다. 적힌 대로 하면 무엇이 실행되는지를 따라가 본다. 저장소의 `CLAUDE.md` 가 있으면 읽는다.
+1. `git diff --stat <base>...HEAD` 로 범위를 본다. 자동 생성 파일, lock 파일, 문서, 픽스처는 읽지 않아도 된다. 단 AI 가 그대로 따르는 글(`SKILL.md`, 플러그인의 커맨드와 에이전트)은 코드다. 적힌 대로 하면 무엇이 실행되는지를 따라가 본다. 저장소의 `AGENTS.md` 나 `CLAUDE.md` 가 있으면 읽는다(한쪽이 다른 쪽으로 가는 링크면 한 번만).
    이 PR 에 지난 리뷰가 있는지도 본다: `gh pr view <pr> --json comments --jq '.comments[] | select(.author.login == "github-actions") | .body'`. 첫 줄이 `<!-- claude-review critical=` 인 것이 리뷰다. 있으면 그 뒤에 바뀐 코드를 더 꼼꼼히 보고, 거기 적힌 critical 이 고쳐졌는지 확인한다.
 2. 바뀐 코드를 모두 읽는다. diff 만 보지 말고 바뀐 함수가 든 파일, 그 함수를 부르는 곳, 그 함수가 부르는 곳까지 연다. 변경이 크면 데이터를 쓰는 곳, 바깥과 만나는 곳, 권한을 보는 곳부터 읽는다. 남은 코드 파일도 모두 읽은 뒤에 다음으로 넘어간다. diff 출력이 잘리면 파일을 나눠 다시 본다.
 3. 바뀐 함수마다 아래를 묻고, 걸리는 것을 후보로 적어 둔다.
