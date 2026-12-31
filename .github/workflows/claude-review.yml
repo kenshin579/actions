@@ -63,7 +63,7 @@ jobs:
           # 이것만 바뀐 PR 은 리뷰하지 않는다: 글, 그림, 잠금 파일
           SKIP_FILES: '(\.(md|mdx|png|jpe?g|gif|svg|webp|avif|ico|pdf|mp4|webm)|(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|go\.sum|uv\.lock|poetry\.lock|LICENSE))$'
           # 글이어도 AI 가 그대로 따르는 것은 코드로 본다: 스킬, 플러그인의 커맨드와 에이전트
-          PROMPT_FILES: '(^|/)(plugins|\.claude)/.*\.md$|(^|/)SKILL\.md$'
+          PROMPT_FILES: '(^|/)(plugins|\.claude|\.agents)/.*\.md$|(^|/)SKILL\.md$'
         run: |
           skip() { echo "::notice::Claude 리뷰를 건너뛴다: $1"; exit 0; }
           [ "$HAS_TOKEN" = true ] || skip "CLAUDE_CODE_OAUTH_TOKEN 이 이 저장소의 secret 에 없다"
