@@ -1,6 +1,6 @@
 name: Self Test
 
-# pr-test.yml·helm-lint.yml·pr-comment 를 tests/fixtures 의 예제로 돌려 본다.
+# pr-test.yml·helm-lint.yml·pr-comment 를 tests/fixtures 의 예제로 돌려 보고, helm_lint.py 를 시험한다.
 # 스크립트와 부품은 PR 의 커밋에서 받는다(actions_ref). 코멘트는 검사마다 하나씩 달린다.
 
 on:
@@ -12,6 +12,7 @@ on:
       - '.github/actions/pr-comment/**'
       - 'scripts/pr-checks/**'
       - 'tests/fixtures/**'
+      - 'tests/test_helm_lint.py'
 
 permissions:
   contents: read
@@ -45,3 +46,13 @@ jobs:
       values_overlay: values-extra.yaml
       comment_key: self-test-helm
       actions_ref: ${{ github.event.pull_request.head.sha }}
+
+  helm-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3 # helm-lint.yml 의 기본값과 같게 둔다
+      - run: python3 tests/test_helm_lint.py -v

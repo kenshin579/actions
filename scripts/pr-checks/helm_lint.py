@@ -8,7 +8,8 @@ helm-lint.yml 이 부른다. 표준 라이브러리만 쓴다.
 
 - Chart.yaml 이 있는 폴더를 모두 찾는다(하위 폴더 안의 차트 포함, 차트 안의 charts/ 는 의존 차트라 제외)
 - 의존 차트(dependencies)가 있는 차트는 PR 에서 바뀌었을 때만 helm dependency update 를 한다.
-  안 바뀌었으면 받지 않고 lint 한다(의존 차트가 없다는 WARNING 만 난다)
+  안 바뀌었으면 받지 않고 lint 한다
+- 의존 차트 때문에 늘 나오고 고칠 것이 없는 WARNING 두 가지는 코멘트에서 뺀다(로그에는 남는다. expected_warning)
 - overlay 파일이 차트 폴더에 있으면 -f 로 더한다(values.yaml 은 helm 이 늘 읽는다)
 - ERROR 가 있거나 lint 가 실패한 차트가 하나라도 있으면 종료 코드 1
 """
@@ -22,6 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pr_checks import COMMENT_LIMIT, footer  # noqa: E402
 
 SUMMARY = re.compile(r'^Error: \d+ chart\(s\) linted, \d+ chart\(s\) failed')
+NO_TEMPLATES = re.compile(r'^templates/?: directory does not exist$')
+MISSING_DEPS = re.compile(r'(^|: )chart directory is missing these dependencies: ')
 
 
 def find_charts(root, exclude):
@@ -47,7 +50,8 @@ def changed_files(base):
 
 def has_dependencies(chart):
     with open(os.path.join(chart, 'Chart.yaml'), encoding='utf-8') as f:
-        return re.search(r'^dependencies:\s*\n\s+-', f.read(), re.M) is not None
+        # 목록을 들여 쓰지 않거나 사이에 주석이 있어도 된다
+        return re.search(r'^dependencies:\s*(?:#.*\n\s*)*-\s', f.read(), re.M) is not None
 
 
 def vendored(chart):
@@ -60,12 +64,22 @@ def run(cmd):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+def expected_warning(text, provided):
+    """의존 차트가 있는 차트에서 늘 나오는 경고인지. provided 는 의존 차트가 charts/ 에 있어야 하는지(받았거나 저장소에 있다)"""
+    # 다른 차트를 감싸기만 하는 차트에는 templates/ 가 없다
+    if NO_TEMPLATES.search(text):
+        return True
+    # 받지 않았으니 없는 것이 당연하다. 받았는데도 없으면 진짜 문제다
+    return not provided and MISSING_DEPS.search(text) is not None
+
+
 def lint_chart(chart, overlay, changed):
     """(오류 목록, 경고 목록, 출력, 의존 차트를 받았는지)"""
     log, fetched = [], False
     rel = chart.rstrip('/') + '/'
     touched = changed is None or any(f.startswith(rel) for f in changed)
-    if has_dependencies(chart) and touched and not vendored(chart):
+    deps = has_dependencies(chart)
+    if deps and touched and not vendored(chart):
         code, out = run(['helm', 'dependency', 'update', chart])
         log.append(f'$ helm dependency update {chart}\n{out}')
         if code != 0:
@@ -97,6 +111,9 @@ def lint_chart(chart, overlay, changed):
             cur = None
     if code != 0 and not errors:
         errors.append(f'helm lint 종료 코드 {code}')
+    if deps:
+        provided = fetched or vendored(chart)
+        warnings = [w for w in warnings if not expected_warning(w, provided)]
     return errors, warnings, '\n'.join(log), fetched
 
 

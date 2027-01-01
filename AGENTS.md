@@ -17,9 +17,9 @@ GitHub Actions 및 자동화 스크립트 모음 저장소. 재사용 가능한 
 - **helm-lint.yml**: 차트 폴더 전체 helm lint, 의존 차트는 바뀐 차트만 받음
 - **action-lint.yml**: 워크플로 파일을 actionlint 로 검사하고, `kenshin579/actions/…@main` 호출이 맞는지도 본다. `compare_interface` 를 켜면(이 저장소만) 공용 워크플로를 바꿔 부르는 저장소가 깨질 수 있는지 경고한다
 - 셋 다 `actions_ref` 로 이 저장소를 `.kenshin579-actions` 에 받아 `scripts/pr-checks/*.py` 와 `.github/actions/pr-comment`(composite)를 쓴다. 재사용 워크플로 안의 `./` 는 부르는 저장소를 가리키기 때문이다
-- **self-test.yml**: 이 저장소 PR 에서 `tests/fixtures/` 예제로 pr-test·helm-lint 를 돌려 본다 (예제를 일부러 깨뜨려 실패 코멘트도 확인한다)
+- **self-test.yml**: 이 저장소 PR 에서 `tests/fixtures/` 예제로 pr-test·helm-lint 를 돌려 보고, `tests/test_helm_lint.py` 로 helm lint 스크립트를 시험한다 (예제를 일부러 깨뜨려 실패 코멘트도 확인한다)
 - **self-action-lint.yml**: 이 저장소 PR 에서 action-lint 를 돌리고 `tests/test_action_lint.py` 로 스크립트를 시험한다. 틀린 예제는 `tests/fixtures/workflows/bad` 에 있다
-- 로컬 확인: `python3 tests/test_action_lint.py`(actionlint·shellcheck·yq 필요), `PR_CHECKS_DIR=/tmp/prc python3 scripts/pr-checks/pr_checks.py run --id x --title x --parse gotest --cwd tests/fixtures/app/backend -- go test -json ./...`, `python3 scripts/pr-checks/helm_lint.py --charts-dir tests/fixtures/charts --overlay values-extra.yaml --marker '<!-- t -->' --out /tmp/c.md`
+- 로컬 확인: `python3 tests/test_action_lint.py`(actionlint·shellcheck·yq 필요), `python3 tests/test_helm_lint.py`(helm 필요), `PR_CHECKS_DIR=/tmp/prc python3 scripts/pr-checks/pr_checks.py run --id x --title x --parse gotest --cwd tests/fixtures/app/backend -- go test -json ./...`, `python3 scripts/pr-checks/helm_lint.py --charts-dir tests/fixtures/charts --overlay values-extra.yaml --marker '<!-- t -->' --out /tmp/c.md`
 
 **PR 리뷰** (critical 만 코드 줄에 댓글, 나머지는 요약 코멘트. check 는 실패시키지 않는다):
 - **claude-review.yml**: 언제 리뷰할지만 정하고 `anthropics/claude-code-action` 으로 리뷰 스킬을 부른다
