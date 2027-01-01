@@ -363,32 +363,6 @@ jobs:
       PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
 ```
 
-## 스크립트
-
-### Weekly Todo Report (`scripts/weekly-todo-report/`)
-
-OpenAI Agents SDK와 GitHub MCP를 활용한 주간 업무 보고서 자동 생성 도구입니다.
-
-**특징:**
-- GitHub PR/이슈 데이터 자동 수집
-- 토요일~금요일 주간 범위 (KST 기준)
-- 마크다운 보고서 생성
-- Docker 지원
-
-**필수 환경변수:**
-- `OPENAI_BASE_URL`: OpenAI 호환 API 엔드포인트
-- `OPENAI_API_KEY`: API 키
-- `GITHUB_PERSONAL_ACCESS_TOKEN`: GitHub 토큰
-
-**실행:**
-```bash
-cd scripts/weekly-todo-report
-source .venv/bin/activate
-python main.py
-```
-
-자세한 내용은 [DOCKER_README.md](scripts/weekly-todo-report/DOCKER_README.md)를 참조하세요.
-
 ## 라이선스
 
 MIT License
