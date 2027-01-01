@@ -4,7 +4,7 @@ AI 코딩 도구(Claude Code, Antigravity, Codex 등)가 이 저장소에서 작
 
 ## Repository Overview
 
-GitHub Actions 및 자동화 스크립트 모음 저장소. 재사용 가능한 GitHub 워크플로우와 주간 보고서 생성 도구를 포함.
+GitHub Actions 및 자동화 스크립트 모음 저장소. 여러 저장소가 함께 부르는 재사용 워크플로우와 그 검사 스크립트를 포함.
 
 ## Architecture
 
@@ -35,50 +35,6 @@ GitHub Actions 및 자동화 스크립트 모음 저장소. 재사용 가능한 
 - **release.yml**: Semantic versioning 기반 태그 생성 및 GitHub Release
 - **docker-publish.yml**: Multi-platform Docker 이미지 빌드 및 레지스트리 푸시
 - **pypi-publish.yml**: Python 패키지 PyPI 배포 (테스트 실행 옵션 포함)
-
-### Weekly Report Script (`scripts/weekly-todo-report/`)
-
-OpenAI Agents SDK + GitHub MCP를 활용한 주간 보고서 자동 생성 도구.
-
-**핵심 컴포넌트**:
-- `main.py`: 에이전트 빌드 및 보고서 생성 진입점
-- `.prompts/*.md`: YAML 헤더에 GitHub 정보(owner, repos)를 포함한 프롬프트 템플릿
-- `run.sh`: 환경변수 설정 및 실행 스크립트
-
-**주요 특징**:
-- 토요일~금요일 주간 범위 자동 계산 (KST 기준)
-- GitHub MCP 서버를 Docker로 read-only 모드 실행
-- 프롬프트 파일에서 대상 저장소 목록 자동 추출
-
-## Commands
-
-### Weekly Report Script
-
-```bash
-# 디렉토리 이동
-cd scripts/weekly-todo-report
-
-# 가상환경 설정
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-
-# 실행 (환경변수 필요)
-export OPENAI_BASE_URL=<your-endpoint>
-export OPENAI_API_KEY=<your-key>
-export GITHUB_PERSONAL_ACCESS_TOKEN=<your-token>
-python main.py
-
-# 또는 run.sh 사용 (환경변수 자동 설정)
-./run.sh
-```
-
-### 테스트
-
-```bash
-cd scripts/weekly-todo-report
-pytest test_this_week_range.py -v
-```
 
 ## Commit Message Convention
 
