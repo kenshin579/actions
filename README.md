@@ -76,7 +76,8 @@ PR 에서 차트 폴더 아래 모든 차트를 helm lint 하고 결과를 PR �
 **특징:**
 - `charts_dir` 아래 `Chart.yaml` 이 있는 폴더를 모두 찾는다(하위 폴더 안의 차트 포함, 차트 안의 `charts/` 는 의존 차트라 제외)
 - `values_overlay` 파일이 차트 폴더에 있으면 `values.yaml` 위에 `-f` 로 더한다
-- 의존 차트(`dependencies`)가 있는 차트는 그 차트가 PR 에서 바뀌었을 때만 `helm dependency update` 로 받는다. 안 바뀌었으면 받지 않고 lint 한다(의존 차트가 없다는 WARNING 만 난다)
+- 의존 차트(`dependencies`)가 있는 차트는 그 차트가 PR 에서 바뀌었을 때만 `helm dependency update` 로 받는다. 안 바뀌었으면 받지 않고 lint 한다
+- 의존 차트가 있는 차트에서 늘 나오고 고칠 것이 없는 WARNING 두 가지는 코멘트에서 뺀다: 받지 않은 의존 차트가 없다는 것(`missing these dependencies`), `templates/` 가 없다는 것. Actions 로그에는 그대로 남고, 의존 차트를 받았는데도 없으면 코멘트에 적는다
 - ERROR 가 있는 차트가 하나라도 있으면 job 이 실패한다. WARNING 은 코멘트에 접어서 적고 실패로 세지 않는다
 
 **입력:**
